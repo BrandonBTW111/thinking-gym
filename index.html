@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thinking Gym</title>
+<meta name="theme-color" content="#0f1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Thinking Gym">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%A0%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#0f1117;--card:#181b24;--line:#2a2f3d;--fg:#eef1f7;--mut:#8a93a8;--pri:#7c5cff;--good:#2ecc71;--bad:#ff5c7a;--warn:#ffb020}
+*{box-sizing:border-box}html,body{overflow-x:hidden}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,Segoe UI,Arial}
+header{display:flex;gap:6px;flex-wrap:wrap;padding:12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+header b{margin-right:auto;font-size:18px}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:600px){header b{width:100%}nav button{flex:1 1 30%;padding:8px 4px}}
+nav button{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;font-size:14px}
+nav button.on{background:var(--pri);border-color:var(--pri)}
+main{max-width:760px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+h2{margin:0 0 4px;font-size:20px}h3{margin:12px 0 6px;font-size:16px}.mut{color:var(--mut);font-size:14px}
+input,textarea,select{width:100%;background:#0c0e14;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+textarea{min-height:110px;resize:vertical}label{display:block;margin:10px 0 4px;font-weight:600;font-size:14px}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer;font-size:15px;margin:8px 8px 0 0}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--fg)}.btn.good{background:var(--good)}.btn.bad{background:var(--bad)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1;min-width:140px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.stat{background:#0c0e14;border:1px solid var(--line);border-radius:12px;padding:12px}.stat b{display:block;font-size:26px}
+.item{border-top:1px solid var(--line);padding:10px 0}.item:first-child{border-top:0}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:4px 10px;margin:4px 4px 0 0;cursor:pointer;font-size:13px;background:transparent;color:var(--fg)}
+.tag.on{background:var(--pri);border-color:var(--pri)}
+.timer{font-size:44px;font-weight:800;text-align:center;letter-spacing:2px}
+.big{font-size:22px;font-weight:700;text-align:center;margin:8px 0}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--good);color:#000;padding:10px 16px;border-radius:10px;font-weight:700;display:none}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left}
+</style>
+</head>
+<body>
+<header><b>🧠 Thinking Gym</b><nav id="nav"></nav></header>
+<main id="app"></main>
+<div class="toast" id="toast"></div>
+<script>
+// ---------- data ----------
+const KEY = 'thinkingGym.v1';
+const blank = () => ({preds: [], premortems: [], recalls: [], ideas: [], sprints: [], workouts: [], used: {}});
+let D = load();
+function load() { try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { return blank(); } }
+function save() { localStorage.setItem(KEY, JSON.stringify(D)); }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const today = () => new Date().toLocaleDateString('en-CA'); // LOCAL yyyy-mm-dd (UTC would flip to tomorrow after 7 PM Detroit)
+const addDays = (s, n) => { const x = new Date(s + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const days = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const $ = id => document.getElementById(id);
+function toast(t) { const el = $('toast'); el.textContent = t; el.style.display = 'block'; setTimeout(() => el.style.display = 'none', 1800); }
+
+// ---------- pure logic (self-tested) ----------
+function hitRate(preds) { const s = preds.filter(p => p.result != null); return s.length ? Math.round(100 * s.filter(p => p.result).length / s.length) : null; }
+function calib(preds) { // buckets by stated % -> how often it actually happened
+  const b = {};
+  preds.filter(p => p.result != null).forEach(p => { const k = Math.min(95, Math.round(p.pct / 10) * 10); (b[k] = b[k] || {n: 0, hit: 0}); b[k].n++; if (p.result) b[k].hit++; });
+  return Object.keys(b).map(Number).sort((x, y) => x - y).map(k => ({said: k, n: b[k].n, real: Math.round(100 * b[k].hit / b[k].n)}));
+}
+function streak(dates, t) { const set = new Set(dates); let n = 0, d = t;
+  if (!set.has(d)) d = addDays(d, -1); // today not done yet keeps yesterday's streak alive
+  while (set.has(d)) { n++; d = addDays(d, -1); } return n; }
+const GAPS = [3, 7, 30]; // re-recall after 3 days, then a week, then a month
+function dueRecalls(recalls, t) { return recalls.filter(r => { const n = (r.reviews || []).length; if (n >= GAPS.length) return false;
+  const last = n ? r.reviews[n - 1].date : r.date; return days(last, t) >= GAPS[n] - (n ? GAPS[n - 1] : 0); }); }
+function countLines(s) { return s.split('\n').map(x => x.trim()).filter(Boolean).length; }
+function allDates() { return [...D.preds, ...D.premortems, ...D.recalls, ...D.ideas, ...D.sprints, ...D.workouts].map(x => x.date)
+  .concat(D.recalls.flatMap(r => (r.reviews || []).map(v => v.date))).concat(D.preds.filter(p => p.scored).map(p => p.scored)); }
+
+// ---------- prompts ----------
+const THINGS = ['library','graveyard','volcano','vending machine','bee hive','prison','casino','airport','aquarium','haunted house','skate park','bank vault','farm','pirate ship','hospital','school bus','arcade','space station','zoo','bakery','fire station','ant colony','museum','subway','castle','gym','junkyard','lighthouse','circus','mall','tornado','snowball','magnet','mirror','rocket','sponge','clock','balloon','spider web','ice cream truck'];
+const pick = a => a[Math.floor(Math.random() * a.length)];
+function pair() { let a = pick(THINGS), b = pick(THINGS); while (b === a) b = pick(THINGS); return [a, b]; }
+
+// ---------- views ----------
+const TABS = [['home','Home'],['creative','Creative'],['abstract','Abstract'],['critical','Critical'],['predict','Predict %'],['premortem','Premortem'],['recall','Blank page'],['ideas','Idea bank'],['sprint','60s sprint']];
+let tab = (location.hash || '#home').slice(1);
+function nav() { $('nav').innerHTML = TABS.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" onclick="go('${k}')">${l}</button>`).join(''); }
+function go(k) { tab = k; location.hash = k; stopTimer(); render(); }
+function render() { nav(); $('app').innerHTML = (V[tab] || V.home)(); window.scrollTo(0, 0); }
+
+const DAY = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const TODAY = {Sun: ['premortem','Premortem before planning with Claude (5 min). Then copy your week below.'], Mon: ['creative','3:30: Creative workout (right after your idea walk). Tonight: blank page after your dev video.'], Tue: ['predict','Market research night: score last Tuesday, then call this week\'s %.'], Thu: ['abstract','3:30: Abstract workout (right after your walk). Type the walk idea into the Idea bank too.'], Wed: ['sprint','Work day: one 60-second sprint is enough.'], Fri: ['sprint','Work day: one 60-second sprint is enough.'], Sat: ['critical','7:30: Critical thinking workout, then deep work at 8:15.']};
+
+const V = {
+home() {
+  const t = today(), [k, msg] = TODAY[DAY[new Date().getDay()]], due = dueRecalls(D.recalls, t).length;
+  const toScore = D.preds.filter(p => p.result == null && days(p.date, t) >= 6).length;
+  const best = D.sprints.reduce((m, s) => Math.max(m, s.count), 0);
+  return `<div class="card"><h2>Today: ${DAY[new Date().getDay()]}</h2><p>${msg}</p><button class="btn" onclick="go('${k}')">Start</button>
+    ${due ? `<button class="btn ghost" onclick="go('recall')">${due} recall${due > 1 ? 's' : ''} due</button>` : ''}
+    ${toScore ? `<button class="btn ghost" onclick="go('predict')">${toScore} call${toScore > 1 ? 's' : ''} to score</button>` : ''}</div>
+  <div class="card"><div class="stats">
+    <div class="stat"><span class="mut">Streak</span><b>${streak(allDates(), t)} days</b></div>
+    <div class="stat"><span class="mut">Prediction hit rate</span><b>${hitRate(D.preds) ?? '-'}${hitRate(D.preds) != null ? '%' : ''}</b></div>
+    <div class="stat"><span class="mut">Ideas banked</span><b>${D.ideas.length}</b></div>
+    <div class="stat"><span class="mut">Best sprint</span><b>${best}</b></div>
+    <div class="stat"><span class="mut">Workouts</span><b>${D.workouts.length}</b></div></div></div>
+  <div class="card"><h2>Sunday: send your week to Claude</h2><p class="mut">Copies the last 7 days as text. Paste it in the Sunday planning chat.</p>
+    <button class="btn" onclick="copyWeek()">Copy my week</button></div>
+  <div class="card"><h3>Backup</h3><p class="mut">Everything lives in this browser. Back it up now and then.</p>
+    <button class="btn ghost" onclick="exportJSON()">Download backup</button><label class="btn ghost" style="display:inline-block">Restore backup<input type="file" accept=".json" style="display:none" onchange="importJSON(this)"></label></div>`;
+},
+predict() {
+  const t = today(), open = D.preds.filter(p => p.result == null), cal = calib(D.preds);
+  return `<div class="card"><h2>Predict %</h2><p class="mut">Commit before you know, then check. Your gut only gets good with scored calls (Kahneman and Klein 2009: trust a gut only where you get fast, clear feedback).</p></div>
+  <div class="card"><h3>1. Score your open calls</h3>${open.length ? open.map(p => `<div class="item"><b>${esc(p.game)}</b>: ${p.pct}% <span class="mut">(${p.date}${days(p.date, t) < 6 ? ', too early to score' : ''})</span><br><span class="mut">${esc(p.claim)}</span><br>
+    <button class="btn good" onclick="score('${p.id}',true)">Happened</button><button class="btn bad" onclick="score('${p.id}',false)">Didn't</button></div>`).join('') : '<p class="mut">Nothing open.</p>'}</div>
+  <div class="card"><h3>2. New call</h3>
+    <label>Game</label><input id="pg" placeholder="e.g. Ragdoll Trampoline Park">
+    <label>The call</label><input id="pc" value="Still in the top charts next Tuesday">
+    <label>How sure? <span id="pv">70</span>%</label><input id="pp" type="range" min="5" max="95" step="5" value="70" oninput="$('pv').textContent=this.value">
+    <label>Why (one line)</label><input id="pw" placeholder="what you noticed">
+    <button class="btn" onclick="addPred()">Lock it in</button></div>
+  <div class="card"><h3>Calibration</h3>${cal.length ? `<table><tr><th>You said</th><th>Calls</th><th>Really happened</th></tr>${cal.map(c => `<tr><td>~${c.said}%</td><td>${c.n}</td><td style="color:${Math.abs(c.real - c.said) <= 15 ? 'var(--good)' : 'var(--warn)'}">${c.real}%</td></tr>`).join('')}</table>
+    <p class="mut">Goal: your 70% calls happen about 70% of the time. Way under = overconfident. Way over = you know more than you think.</p>` : '<p class="mut">Score a few calls and this fills in.</p>'}</div>`;
+},
+premortem() {
+  const last = D.premortems[D.premortems.length - 1];
+  return `<div class="card"><h2>Premortem (5 min)</h2><p class="mut">It's 3 months from now and it completely flopped. Why? Write every reason, fast, no filtering. Then tag each one.</p>
+    <label>What flopped?</label><input id="mg" value="${esc(last ? last.goal : 'The current game')}">
+    <label>Reasons it failed (one per line)</label><textarea id="mr" placeholder="Nobody clicked the icon&#10;I got bored and stopped updating&#10;A big YouTuber game took the trend"></textarea>
+    <button class="btn" onclick="pmTag()">Next: tag them</button><div id="pmt"></div></div>
+  ${D.premortems.slice().reverse().slice(0, 5).map(p => `<div class="card"><b>${p.date}: ${esc(p.goal)}</b>${p.top.map(r => `<div class="item">${esc(r.text)} <span class="mut">(${r.tag})</span><br>→ ${esc(r.plan)}</div>`).join('')}</div>`).join('')}`;
+},
+recall() {
+  const due = dueRecalls(D.recalls, today());
+  return `${due.length ? `<div class="card"><h2>Due: recall again</h2>${due.map(r => `<div class="item"><b>${esc(r.title)}</b> <span class="mut">first seen ${r.date}</span><button class="btn" onclick="reRecall('${r.id}')">Recall it</button></div>`).join('')}<div id="rr"></div></div>` : ''}
+  <div class="card"><h2>Blank page</h2><p class="mut">Rereading feels like learning. Recalling is what sticks (he cites ~80% vs ~35% remembered a week later).</p>
+    <label>What did you just watch or read?</label><input id="rt" placeholder="video or chapter title">
+    <h3>Step 1: close it. 5 minutes, write everything you remember.</h3><div class="timer" id="clock">5:00</div>
+    <button class="btn ghost" onclick="startTimer(300)">Start 5:00</button>
+    <textarea id="rc" placeholder="Everything, messy is fine"></textarea>
+    <h3>Step 2: rewatch only what you blanked on. What did you miss?</h3><textarea id="rg" placeholder="The gaps"></textarea>
+    <label>3 things you'll use in your game</label><textarea id="ru" placeholder="1.&#10;2.&#10;3."></textarea>
+    <button class="btn" onclick="addRecall()">Save (recall again in 3 days)</button></div>`;
+},
+ideas() {
+  const [a, b] = pair(), starred = D.ideas.filter(i => i.star).length;
+  return `<div class="card"><h2>Idea bank</h2><p class="mut">From your walk: 2 things with the same idea but different looks, the one sentence true of both (no names), then flip a rule.</p>
+    <div class="row"><div><label>Thing A</label><input id="ia" placeholder="${a}"></div><div><label>Thing B</label><input id="ib" placeholder="${b}"></div></div>
+    <button class="btn ghost" onclick="randPair()">Stuck? Random pair</button>
+    <label>One sentence true of both, no names</label><input id="is" placeholder="Something you protect gets stronger the longer you leave it alone">
+    <label>Flip one rule</label><input id="if" placeholder="What if leaving it alone makes it weaker?">
+    <label>Game idea it gives you</label><textarea id="ii" style="min-height:70px"></textarea>
+    <button class="btn" onclick="addIdea()">Bank it</button></div>
+  <div class="card"><h3>Bank (${D.ideas.length}, ⭐ ${starred})</h3>${D.ideas.slice().reverse().map(i => `<div class="item"><button class="tag ${i.star ? 'on' : ''}" onclick="star('${i.id}')">⭐</button> <b>${esc(i.idea || i.sentence)}</b><br>
+    <span class="mut">${i.date} · ${esc(i.a)} + ${esc(i.b)} → "${esc(i.sentence)}" · flip: ${esc(i.flip)}</span></div>`).join('') || '<p class="mut">Empty. Go walk.</p>'}</div>`;
+},
+sprint() {
+  const [a, b] = pair(), best = D.sprints.reduce((m, s) => Math.max(m, s.count), 0);
+  return `<div class="card"><h2>60-second association sprint</h2><p class="mut">As many links as you can. Score is how many, but the goal is how FAR from obvious they go. No judging.</p>
+    <div class="big" id="sq" data-a="${a}" data-b="${b}">What does a ${a} have in common with a ${b}?</div>
+    <div class="timer" id="clock">1:00</div><div class="big" id="sn">0</div>
+    <textarea id="st" placeholder="One per line. Press Start first." disabled oninput="$('sn').textContent=countLines(this.value)"></textarea>
+    <button class="btn" onclick="startSprint()">Start</button><button class="btn ghost" onclick="render()">New pair</button>
+    <p class="mut">Best: ${best} · Sprints done: ${D.sprints.length}</p></div>`;
+}
+};
+
+// ---------- actions ----------
+function addPred() { const g = $('pg').value.trim(); if (!g) return toast('Name the game');
+  D.preds.push({id: uid(), date: today(), game: g, claim: $('pc').value.trim(), pct: +$('pp').value, why: $('pw').value.trim(), result: null}); save(); toast('Locked in'); render(); }
+function score(id, r) { const p = D.preds.find(x => x.id === id); p.result = r; p.scored = today(); save(); render(); }
+function pmTag() { const rs = $('mr').value.split('\n').map(x => x.trim()).filter(Boolean); if (rs.length < 3) return toast('Get at least 3 reasons');
+  window._pm = {goal: $('mg').value.trim(), reasons: rs.map(t => ({text: t, tag: null}))};
+  $('pmt').innerHTML = `<h3>Tag each: me / others / luck</h3>` + window._pm.reasons.map((r, i) => `<div class="item">${esc(r.text)}<br>${['me','others','luck'].map(t => `<button class="tag" id="t${i}${t}" onclick="pmSet(${i},'${t}')">${t}</button>`).join('')}</div>`).join('') + `<button class="btn" onclick="pmTop()">Next: top 3 to kill</button><div id="pmp"></div>`; }
+function pmSet(i, t) { window._pm.reasons[i].tag = t; ['me','others','luck'].forEach(x => $('t' + i + x).classList.toggle('on', x === t)); }
+function pmTop() { const pm = window._pm; if (pm.reasons.some(r => !r.tag)) return toast('Tag every reason');
+  const out = pm.reasons.filter(r => r.tag !== 'me').slice(0, 3), mine = pm.reasons.filter(r => r.tag === 'me');
+  pm.top = out.length ? out : mine.slice(0, 3);
+  $('pmp').innerHTML = `<h3>${out.length ? 'Top risks outside you: remove the dependency or decide your response now' : 'All on you: pick the fix for each'}</h3>` +
+    pm.top.map((r, i) => `<label>${esc(r.text)}</label><input id="pp${i}" placeholder="If this happens, I will...">`).join('') + `<button class="btn" onclick="pmSave()">Save premortem</button>`; }
+function pmSave() { const pm = window._pm; pm.top.forEach((r, i) => r.plan = $('pp' + i).value.trim());
+  D.premortems.push({id: uid(), date: today(), goal: pm.goal, reasons: pm.reasons, top: pm.top}); save(); toast('Saved. Bring the top 3 to Claude'); render(); }
+function addRecall() { const t = $('rt').value.trim(), c = $('rc').value.trim(); if (!t || !c) return toast('Title and recall first');
+  D.recalls.push({id: uid(), date: today(), title: t, recall: c, gaps: $('rg').value.trim(), use: $('ru').value.trim(), reviews: []}); save(); stopTimer(); toast('Saved. Back in 3 days'); render(); }
+function reRecall(id) { const r = D.recalls.find(x => x.id === id);
+  $('rr').innerHTML = `<h3>${esc(r.title)}: write what you remember, no peeking</h3><textarea id="rrt"></textarea><button class="btn" onclick="reveal('${id}')">Compare</button><div id="rrc"></div>`; }
+function reveal(id) { const r = D.recalls.find(x => x.id === id), now = $('rrt').value.trim(); if (!now) return toast('Write first');
+  $('rrc').innerHTML = `<div class="row" style="align-items:flex-start"><div><h3>First time</h3><p class="mut">${esc(r.recall).replace(/\n/g, '<br>')}</p><h3>Gaps then</h3><p class="mut">${esc(r.gaps).replace(/\n/g, '<br>')}</p></div><div><h3>Now</h3><p>${esc(now).replace(/\n/g, '<br>')}</p></div></div><button class="btn" onclick="doneRe('${id}')">Done</button>`;
+  window._re = now; }
+function doneRe(id) { const r = D.recalls.find(x => x.id === id); r.reviews.push({date: today(), text: window._re}); save(); toast('Next one scheduled'); render(); }
+function randPair() { const [a, b] = pair(); $('ia').value = a; $('ib').value = b; }
+function addIdea() { const s = $('is').value.trim(); if (!s) return toast('Write the shared sentence');
+  D.ideas.push({id: uid(), date: today(), a: $('ia').value.trim(), b: $('ib').value.trim(), sentence: s, flip: $('if').value.trim(), idea: $('ii').value.trim(), star: false}); save(); toast('Banked'); render(); }
+function star(id) { const i = D.ideas.find(x => x.id === id); i.star = !i.star; save(); render(); }
+let T = null;
+function startTimer(sec, done, id = 'clock') { stopTimer(); const end = Date.now() + sec * 1000;
+  const tick = () => { const left = Math.max(0, Math.round((end - Date.now()) / 1000)); if ($(id)) $(id).textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    if (!left) { stopTimer(); done && done(); } }; tick(); T = setInterval(tick, 250); }
+function stopTimer() { clearInterval(T); T = null; }
+function startSprint() { const ta = $('st'); ta.disabled = false; ta.value = ''; ta.focus(); $('sn').textContent = '0';
+  startTimer(60, () => { ta.disabled = true; const n = countLines(ta.value), q = $('sq'), best = D.sprints.reduce((m, s) => Math.max(m, s.count), 0);
+    D.sprints.push({id: uid(), date: today(), prompt: q.textContent, count: n, links: ta.value.trim()}); save();
+    $('sn').textContent = n + (n > best ? ' · NEW BEST' : ''); toast('Time! ' + n + ' links'); }); }
+function weekText() { const t = today(), wk = x => days(x.date, t) <= 7, L = [`Thinking Gym, week to ${t}`];
+  const sc = D.preds.filter(p => p.scored && days(p.scored, t) <= 7);
+  L.push(`Predictions: ${D.preds.filter(wk).length} new, ${sc.length} scored this week (${hitRate(sc) ?? '-'}% hit), all-time hit rate ${hitRate(D.preds) ?? '-'}%`);
+  calib(D.preds).forEach(c => L.push(`  said ~${c.said}%: ${c.n} calls, ${c.real}% happened`));
+  D.preds.filter(wk).forEach(p => L.push(`  ${p.pct}% ${p.game}: ${p.claim}${p.why ? ' (' + p.why + ')' : ''}`));
+  D.premortems.filter(wk).forEach(p => { L.push(`Premortem "${p.goal}": ${p.reasons.length} reasons (${['me','others','luck'].map(t => t + ' ' + p.reasons.filter(r => r.tag === t).length).join(', ')})`); p.top.forEach(r => L.push(`  ${r.tag}: ${r.text} -> ${r.plan || '(no plan)'}`)); });
+  D.recalls.filter(wk).forEach(r => L.push(`Recall: ${r.title} | gaps: ${r.gaps.replace(/\n/g, '; ')} | use: ${r.use.replace(/\n/g, '; ')}`));
+  D.ideas.filter(wk).forEach(i => L.push(`Idea${i.star ? ' ⭐' : ''}: ${i.idea || '-'} ("${i.sentence}"; flip: ${i.flip})`));
+  const sp = D.sprints.filter(wk); if (sp.length) L.push(`Sprints: ${sp.length}, best ${Math.max(...sp.map(s => s.count))}`);
+  D.workouts.filter(wk).forEach(x => { L.push(`${W[x.type].name} workout ${x.date}:`); x.steps.filter(st => st.ans).forEach(st => L.push(`  ${st.t}${st.q ? ' [' + st.q + ']' : ''}: ${st.ans.replace(/\n/g, ' / ').slice(0, 300)}`)); });
+  L.push(`Streak: ${streak(allDates(), t)} days`); return L.join('\n'); }
+function copyWeek() { const txt = weekText(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Copied. Paste it to Claude'), () => { $('app').insertAdjacentHTML('afterbegin', `<div class="card"><textarea>${esc(txt)}</textarea></div>`); }); }
+function exportJSON() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 1)], {type: 'application/json'})); a.download = 'thinking-gym-backup-' + today() + '.json'; a.click(); }
+function importJSON(inp) { const f = inp.files[0]; if (!f) return; f.text().then(t => { D = Object.assign(blank(), JSON.parse(t)); save(); toast('Restored'); render(); }); }
+
+// ---------- workouts (Creative / Abstract / Critical, 45 min each) ----------
+// Prompt banks rotate least-used first. Items with {q, a} get a Reveal button.
+const BANK = {
+  pairs: THINGS,
+  divergent: ['Uses for a brick in a Roblox game', 'Ways a player can lose without dying', 'Reasons a player would come back tomorrow', 'Things you could steal in a steal-a-___ game (no brainrots)', 'Ways to make waiting fun', 'Uses for a paperclip', 'Ways a pet could help you in a game', 'Ways to make a player feel rich', 'Things that could be a currency', 'Ways two strangers in a server could help each other', 'Ways a map could change while you play', 'Things a giant button in the middle of a map could do'],
+  lateral: ['How do I get more players into my game?', 'Players quit after 5 minutes. How do I make the first 5 minutes better?', 'How do I make my game\'s grind faster?', 'How do I make more Robux per player?', 'How do I make my icon get more clicks?', 'How do I find more time for game dev?', 'A bigger game copied my idea. How do I beat it?', 'How do I make a horror game scarier?', 'How do I get a YouTuber to play my game?', 'How do I stop exploiters from ruining servers?'],
+  niche: ['A TikTok "wait for it" video', 'Pokémon card packs', 'A school fire drill', 'Fantasy football', 'A Duolingo streak', 'A cooking show elimination', 'An escape room', 'Musical chairs', 'A YouTube thumbnail with a face and an arrow', 'MrBeast\'s last-to-leave challenge', 'A heist movie plan', 'A Tamagotchi', 'Hide and seek', 'A bakery\'s "fresh at 7 AM" sign', 'A sports draft', 'Geometry Dash practice mode'],
+  twocase: ['A Duolingo streak + a plant that dies if you don\'t water it', 'Musical chairs + a battle royale storm circle', 'Tulip mania (1630s) + a Roblox limited item price spike', 'A bakery\'s "fresh at 7 AM" + a game\'s daily shop reset', 'A heist movie crew + a 4-player obby where each player has one ability', 'Pokémon card packs + egg hatching', 'A fire drill + a game tutorial', 'A school group project + a raid boss', 'Hide and seek + a horror monster\'s AI', 'MrBeast\'s last-to-leave + an AFK reward game', 'The January gym rush + a game\'s launch week spike', 'Geometry Dash practice checkpoints + obby save points'],
+  concepts: ['leverage', 'progression', 'fairness', 'tension', 'trust', 'scarcity', 'momentum', 'a hook', 'value', 'risk', 'status', 'surprise', 'mastery', 'friction'],
+  fading: [
+    {q: 'Case 1: an upgrade costs 100 coins and every level costs 15% more. What do levels 1-5 cost? Case 2: a town of 1,000 people grows 5% a year. How many after 4 years?', a: 'Rule: next = previous x (1 + rate), so value = start x (1 + rate)^steps. Upgrades: 100, 115, 132, 152, 175. Town: 1,000 x 1.05^4 = about 1,216.'},
+    {q: 'Case 1: you sell a 100 Robux gamepass and keep 70%. Case 2: a shop takes 30% of every $2 lemonade.', a: 'Rule: you keep price x (1 - cut). 70 Robux per pass; $1.40 per cup. To keep X, set price = X / 0.7.'},
+    {q: 'Case 1: 1,000 players join, 20% come back on day 2, and 50% of those come back on day 7. Case 2: 500 people see a video, 10% click the link, 40% of those play.', a: 'Rule: a funnel multiplies the rates: start x rate1 x rate2. 1,000 x 0.2 x 0.5 = 100 players on day 7. 500 x 0.1 x 0.4 = 20 players. Fixing the worst step moves the end number the most.'},
+    {q: 'Case 1: a pet starts at 1 coin and doubles in value every hour. When does it pass 1,000? Case 2: fold a 0.1 mm sheet of paper in half again and again. When is it taller than 1 m?', a: 'Rule: doubling n times multiplies by 2^n. 2^10 = 1,024, so 10 hours. 0.1 mm x 2^14 = about 1.64 m, so 14 folds. Doubling looks slow, then explodes.'},
+    {q: 'Case 1: an egg has a 1% drop chance. What is the chance of at least one in 100 hatches? Case 2: you have a 10% chance to dodge each attack. Chance to dodge at least one of 10?', a: 'Rule: P(at least one) = 1 - (1 - p)^n. 1 - 0.99^100 = about 63% (not 100%). 1 - 0.9^10 = about 65%.'},
+    {q: 'Case 1: you walk 16 studs a second across a 400-stud map. Case 2: you walk 2 km at 5 km/h.', a: 'Rule: time = distance / speed. 400 / 16 = 25 seconds. 2 / 5 = 0.4 h = 24 minutes. For a map, this tells you how long "empty walking" lasts.'}
+  ],
+  puzzles: [
+    {q: 'A bat and a ball cost $1.10 total. The bat costs $1.00 more than the ball. How much is the ball?', a: '5 cents (bat $1.05). The fast answer "10 cents" makes the total $1.20.'},
+    {q: '5 machines make 5 widgets in 5 minutes. How long do 100 machines take to make 100 widgets?', a: '5 minutes. Each machine makes 1 widget in 5 minutes.'},
+    {q: 'A patch of lily pads doubles every day and covers the lake on day 48. On what day is it half covered?', a: 'Day 47. It doubles once more on the last day.'},
+    {q: 'Four cards show A, K, 4, 7. Rule: "if a card has a vowel on one side, it has an even number on the other." Which cards must you flip to test the rule?', a: 'A and 7. The 4 can\'t break the rule; a vowel behind the 7 would. Fewer than 10% get this right (Wason, 1966).'},
+    {q: '"All successful games have a gamepass. My game has a gamepass. So my game will be successful." Valid?', a: 'Invalid: affirming the consequent. Failed games have gamepasses too.'},
+    {q: '"If it rained, the ground is wet. The ground is not wet." What follows?', a: 'It didn\'t rain. Valid (modus tollens).'},
+    {q: 'WW2 bombers came back with bullet holes in the wings and body, few in the engines. Where should armor go?', a: 'The engines. Planes hit there didn\'t come back to be counted (Abraham Wald). That\'s survivorship bias.'},
+    {q: '"Kids who play more Roblox get worse grades, so Roblox causes bad grades." What\'s wrong?', a: 'Correlation, not cause. Another factor (less homework time, less supervision) could drive both, or bad grades could come first.'},
+    {q: '"Either you go viral at launch or your game is dead." What\'s wrong?', a: 'False dilemma. Plenty of games grow slowly through updates and retention.'},
+    {q: 'A fair coin lands heads 5 times in a row. Is tails more likely next?', a: 'No, still 50%. The coin has no memory (gambler\'s fallacy).'},
+    {q: '"Some Roblox devs are rich. Some rich people are pilots. So some Roblox devs are pilots." Valid?', a: 'Invalid. The two "some" groups don\'t have to overlap.'},
+    {q: 'Three doors, a prize behind one. You pick door 1. The host, who knows where the prize is, opens door 3: empty. Switch to door 2?', a: 'Switch: 2/3 chance vs 1/3. Your first pick was 1/3 and stays 1/3; the host\'s choice was not random.'},
+    {q: 'Sally has 3 brothers. Each brother has 2 sisters. How many sisters does Sally have?', a: '1. The brothers\' 2 sisters are Sally and one other girl.'}
+  ],
+  claims: [
+    {q: '"Games that show a gamepass in the first 30 seconds make more money."', a: 'Which games? Probably top games only (survivorship). Correlation: rich games may just be better games. It could also hurt day-1 retention. The real test is an A/B experiment.'},
+    {q: '"Roblox pushes games that update every week."', a: 'Source? Teams that update weekly also make better games (a third factor). What Roblox says it ranks on is engagement, retention and spend. Updates help only if those move.'},
+    {q: '"Thumbnails with a shocked face get more clicks."', a: 'On which platform, for which audience, how many tests? It\'s testable: run a thumbnail or icon test and look at your own click-through.'},
+    {q: '"My last game flopped because of the algorithm."', a: 'As stated it can\'t be proven wrong, which makes it useless. What would show otherwise? Check click-through, day-1 retention and session length against similar games.'},
+    {q: '"This dev made $100K with a simulator, so simulators are the safest genre."', a: 'One story plus survivorship: you never hear from the thousands of simulators that died. Base rate matters more than one winner.'},
+    {q: '"Players who buy the starter pack play 3x longer, so the starter pack makes them stay."', a: 'Reverse cause: players who already love the game buy the pack. To test it, give the pack free to a random group and compare.'},
+    {q: '"Nobody reads text in Roblox games."', a: '"Nobody" falls to one counterexample. The defensible version: most players skip long text, so short text plus visuals wins.'},
+    {q: '"Kids only play games their favorite YouTuber plays."', a: '"Only" is too strong. Check your own acquisition sources (home recommendations, search, friends) before believing it.'},
+    {q: '"You need 10,000 hours to get good at anything."', a: 'Popularized from Ericsson\'s violinist research. 10,000 was an average, not a rule, and the kind of practice (deliberate, with feedback) matters more than the hours.'},
+    {q: '"Sugar makes kids hyper."', a: 'Double-blind studies found no effect (a 1995 meta-analysis). Parents who THINK their kid had sugar rate them as more hyper: expectation bias.'},
+    {q: '"Breakfast is the most important meal of the day."', a: 'The slogan was pushed by cereal marketing. Studies are mostly observational (breakfast eaters differ in many ways). Evidence level: weak.'},
+    {q: '"Rich people wake up at 5 AM, so waking at 5 AM makes you rich."', a: 'Survivorship plus correlation. Lots of 5 AM risers aren\'t rich, and plenty of rich people sleep in. What matters is what you do with the hours.'}
+  ]
+};
+const W = {
+  creative: {name: 'Creative thinking', why: 'Divergent first (many ideas, no judging), then lateral (break the frame), then convergent (cut to one). Judging while generating kills ideas before they form.', steps: [
+    {t: 'Warm-up: association sprint', m: 5, how: '3 rounds of 1 minute: this pair, then 2 random things you can see around you. As many links as you can, one per line. Score how FAR they go, not how good they are.', bank: 'pairs', pairQ: true, count: true},
+    {t: 'Divergent: 20+ ideas, no judging', m: 10, how: 'Write as many answers as you can, one per line. Don\'t cross anything out. At the end, count how many different TYPES of answer you used: that\'s flexibility, and it matters more than the count.', bank: 'divergent', count: true},
+    {t: 'Lateral: break the frame', m: 10, how: 'First list every assumption hidden in how the question is worded. Then write 3 answers that each break one assumption.', bank: 'lateral'},
+    {t: 'Steal from a nearby niche', m: 10, how: 'What is the STRUCTURE of this (how it works, not how it looks)? Write how that structure would work in a Roblox game.', bank: 'niche'},
+    {t: 'Converge: pick one', m: 10, how: 'FIRST write 2-3 kill criteria (e.g. "can\'t explain it in one sentence", "takes more than 2 weeks to build"). Then cut until one idea is left. Last line = that idea. It goes to your Idea bank.', bank: null, toBank: true}
+  ]},
+  abstract: {name: 'Abstract thinking', why: 'Move ideas between situations: strip the details, keep the structure, then apply it somewhere new. Comparing two cases is what makes a lesson transfer (Gentner).', steps: [
+    {t: 'Two cases, one sentence', m: 12, how: 'Same structure, different surfaces. Write ONE sentence true of both with no names in it. Bonus: more sentences. Then: what game mechanic does that sentence suggest?', bank: 'twocase'},
+    {t: 'Define before example', m: 8, how: 'Define the word in one sentence with NO example. Then give 3 examples from 3 different areas: a game, real life, school or sport. Can\'t define it without an example? You only know instances, not the idea.', bank: 'concepts'},
+    {t: 'Concreteness fading', m: 10, how: 'Work case 1 with real numbers. Sketch it on paper (boxes and arrows). Write the rule in one plain sentence. Then use the rule on case 2. Reveal to check.', bank: 'fading', reveal: true},
+    {t: 'Why ladder', m: 10, how: 'Take a task from your game this week. Ask "why?" 4 times, one line each. At the top, ask "how else could I get that?" and write 2 other ways.', bank: null},
+    {t: 'Apply it', m: 5, how: 'One principle you learned this week (a video, the book, today\'s workout): name a REAL situation in your life or game where you\'ll use it before next week.', bank: null}
+  ]},
+  critical: {name: 'Critical thinking', why: 'Check the foundation before you believe the building: what is claimed, what it\'s based on, what would make it false. Delay the fast answer.', steps: [
+    {t: 'Logic rep', m: 5, how: 'Answer BEFORE you reveal. Got it wrong? Write why the wrong answer felt right.', bank: 'puzzles', reveal: true},
+    {t: 'Claim check', m: 15, how: '1) Type: testable fact, true by definition, or opinion? 2) Where would it come from, and what is it based on? 3) What would have to be true for it to be FALSE? 4) Evidence level: one story, expert opinion, data from many cases, or a real test? 5) What else could explain it? Then reveal.', bank: 'claims', reveal: true},
+    {t: 'Presuppositions', m: 8, how: 'Same claim. What does it assume without saying? List every hidden assumption. Test each one: if it were FALSE, would the claim fall apart? If not, it\'s a consequence or a different claim, so cross it out. Then circle the weakest real one: that\'s where it breaks.', bank: 'claims', same: 1},
+    {t: 'Evidence vs filling in', m: 10, how: 'A real decision this week (your game, money, school). Two lists: what I have evidence for / what I\'m filling in. Which one check would turn a "filling in" into evidence? Do that check this week.', bank: null},
+    {t: 'Steelman', m: 7, how: 'Take the side you DISAGREE with (from the claim or your decision). Write it so well its owner would say "yes, exactly".', bank: null}
+  ]}
+};
+function pickLeast(key, used) { const n = BANK[key].length, u = used[key] || [];
+  let min = Infinity; for (let i = 0; i < n; i++) min = Math.min(min, u[i] || 0);
+  const c = []; for (let i = 0; i < n; i++) if ((u[i] || 0) === min) c.push(i); return pick(c); }
+const DKEY = 'thinkingGym.draft.';
+function wkState(k) { let s = null; try { s = JSON.parse(localStorage.getItem(DKEY + k)); } catch (e) {}
+  if (!s || s.date !== today()) { const picks = []; W[k].steps.forEach((st, i) => {
+      picks[i] = st.same != null ? picks[st.same] : st.bank ? (st.pairQ ? pair() : pickLeast(st.bank, D.used)) : null; });
+    s = {date: today(), picks, answers: W[k].steps.map(() => '')}; localStorage.setItem(DKEY + k, JSON.stringify(s)); }
+  return s; }
+function promptOf(st, p) { if (p == null) return null; if (st.pairQ) return {q: `What does a ${p[0]} have in common with a ${p[1]}?`};
+  const it = BANK[st.bank][p]; return typeof it === 'string' ? {q: it} : it; }
+function workoutView(k) {
+  const w = W[k], s = wkState(k), done = D.workouts.filter(x => x.type === k);
+  return `<div class="card"><h2>🧠 ${w.name} workout (45 min)</h2><p class="mut">${w.why}</p><p class="mut">Done: ${done.length} · Your answers autosave, so you can leave and come back today.</p></div>` +
+  w.steps.map((st, i) => { const p = promptOf(st, s.picks[i]);
+    return `<div class="card"><h3>${i + 1}. ${st.t} <span class="mut">(${st.m} min)</span></h3><p class="mut">${st.how}</p>
+      ${p ? `<div class="big" style="text-align:left;font-size:18px">${esc(p.q)}</div>` : ''}
+      ${p && p.a && st.reveal ? `<button class="btn ghost" onclick="this.nextElementSibling.style.display='block';this.remove()">Reveal</button><div class="item" style="display:none;color:var(--good)">${esc(p.a)}</div>` : ''}
+      <div class="row" style="align-items:center"><div class="timer" id="wc${i}" style="font-size:28px;text-align:left">${st.m}:00</div>
+      <button class="btn ghost" style="flex:0 0 auto" onclick="startTimer(${st.m * 60},()=>toast('Time! Next step'),'wc${i}')">Start timer</button></div>
+      <textarea id="wa${i}" oninput="wkSave('${k}',${i},this.value)${st.count ? `;$('wn${i}').textContent=countLines(this.value)+' lines'` : ''}">${esc(s.answers[i])}</textarea>
+      ${st.count ? `<span class="mut" id="wn${i}">${countLines(s.answers[i])} lines</span>` : ''}</div>`; }).join('') +
+  `<div class="card"><button class="btn" onclick="wkFinish('${k}')">Finish workout</button><button class="btn ghost" onclick="wkReroll('${k}')">New prompts</button></div>` +
+  done.slice().reverse().slice(0, 5).map(x => `<details class="card"><summary>${x.date}</summary>${x.steps.map(st => `<div class="item"><b>${esc(st.t)}</b>${st.q ? `<br><span class="mut">${esc(st.q)}</span>` : ''}<br>${esc(st.ans).replace(/\n/g, '<br>')}</div>`).join('')}</details>`).join('');
+}
+function wkSave(k, i, v) { const s = wkState(k); s.answers[i] = v; localStorage.setItem(DKEY + k, JSON.stringify(s)); }
+function wkReroll(k) { localStorage.removeItem(DKEY + k); render(); }
+function wkFinish(k) { const w = W[k], s = wkState(k);
+  const filled = s.answers.filter(a => a.trim()).length; if (filled < 3) return toast('Do at least 3 steps first');
+  D.workouts.push({id: uid(), date: today(), type: k, steps: w.steps.map((st, i) => ({t: st.t, q: (promptOf(st, s.picks[i]) || {}).q || '', ans: s.answers[i].trim()}))});
+  w.steps.forEach((st, i) => { if (st.bank && !st.pairQ && st.same == null && s.picks[i] != null) { const u = D.used[st.bank] = D.used[st.bank] || []; u[s.picks[i]] = (u[s.picks[i]] || 0) + 1; } });
+  const tb = w.steps.findIndex(st => st.toBank); if (tb >= 0) { const lines = s.answers[tb].split('\n').map(x => x.trim()).filter(Boolean);
+    if (lines.length) D.ideas.push({id: uid(), date: today(), a: 'creative workout', b: '', sentence: (promptOf(w.steps[2], s.picks[2]) || {}).q || '', flip: '', idea: lines[lines.length - 1], star: false}); }
+  save(); localStorage.removeItem(DKEY + k); stopTimer(); toast('Workout saved 💪'); render(); }
+['creative', 'abstract', 'critical'].forEach(k => V[k] = () => workoutView(k));
+
+// ---------- self-test: open with ?selftest ----------
+if (location.search.includes('selftest')) {
+  const P = (pct, result) => ({pct, result});
+  const fails = [];
+  const ok = (c, m) => { if (!c) fails.push(m); };
+  ok(hitRate([P(70, true), P(70, false), P(80, null)]) === 50, 'hitRate ignores unscored');
+  ok(hitRate([]) === null, 'hitRate empty');
+  const c = calib([P(70, true), P(70, true), P(70, false), P(90, true), P(65, false)]);
+  ok(c.length === 2 && c[0].said === 70 && c[0].n === 4 && c[0].real === 50, 'calib bucket 70 (65 rounds to 70)');
+  ok(c[1].said === 90 && c[1].real === 100, 'calib bucket 90');
+  ok(streak(['2026-12-03', '2026-12-04', '2026-12-05'], '2026-12-05') === 3, 'streak incl today');
+  ok(streak(['2026-12-03', '2026-12-04'], '2026-12-05') === 2, 'streak survives today not done');
+  ok(streak(['2026-12-01'], '2026-12-05') === 0, 'streak broken');
+  const r = {date: '2026-12-01', reviews: []};
+  ok(dueRecalls([r], '2026-12-03').length === 0 && dueRecalls([r], '2026-12-04').length === 1, 'recall due after 3 days');
+  const r2 = {date: '2026-12-01', reviews: [{date: '2026-12-04'}]};
+  ok(dueRecalls([r2], '2026-12-07').length === 0 && dueRecalls([r2], '2026-12-08').length === 1, 'second recall 4 days after first review (day 7 total)');
+  ok(dueRecalls([{date: '2026-01-01', reviews: [{}, {}, {}]}], '2026-12-05').length === 0, 'done after 3 reviews');
+  ok(countLines('a\n\n b \nc') === 3, 'countLines');
+  for (let i = 0; i < 40; i++) { const k = pickLeast('concepts', {concepts: [1, 0, 1]}); ok(k !== 0 && k !== 2, 'pickLeast skips used'); }
+  ok(Object.keys(W).every(k => W[k].steps.reduce((a, st) => a + st.m, 0) === 45), 'workouts are 45 min');
+  ok(Object.values(W).every(w => w.steps.every(st => !st.bank || BANK[st.bank])), 'banks exist');
+  ok(esc('<b>') === '&lt;b&gt;', 'esc');
+  ok(addDays('2026-03-01', -1) === '2026-02-28' && addDays('2026-12-31', 1) === '2027-01-01', 'addDays');
+  ok(/^\d{4}-\d{2}-\d{2}$/.test(today()), 'today format');
+  document.title = fails.length ? 'SELFTEST FAIL: ' + fails.join(' | ') : 'SELFTEST PASS';
+  document.body.setAttribute('data-selftest', document.title);
+} else render();
+window.addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k !== tab) { tab = k; render(); } });
+</script>
+</body>
+</html>
