@@ -131,7 +131,29 @@ const CARDS = [
   {id: "doac-standard", src: "Ryan Holiday", q: "Judge your work by what?", a: "Your own standard. Track player results separately, and let the data overrule your taste."},
   {id: "doac-blame", src: "Robert Greene", q: "After a miss, how much blame do you take?", a: "A bit more than feels fair, then name the fix."},
   {id: "doac-observe", src: "Robert Greene", q: "New team or job: impress first or ___?", a: "Observe first."},
-  {id: "doac-cocreate", src: "Daniel Pink", q: "Pitch so the other person ___.", a: "Helps design it. People back what they helped build."}
+  {id: "doac-cocreate", src: "Daniel Pink", q: "Pitch so the other person ___.", a: "Helps design it. People back what they helped build."},
+  {id: "r2-control-goals", src: "Abdaal, Brailsford, Horvath", q: "Outcome goal vs a goal you control?", a: "Keep the dream (10K players), but plan and judge yourself on actions you control (ship 3 updates this month)."},
+  {id: "r2-ai-quiz", src: "Haidt, Nerurkar, Amen, Sejnowski", q: "How should you use AI when you're learning something?", a: "Do it yourself first, then have AI critique and quiz you. Letting it answer for you weakens the skill."},
+  {id: "r2-spacing", src: "Sejnowski, Abdaal", q: "Best way to study for a test?", a: "Test yourself, spaced out: same day, next day, next week. Rereading feels like learning; recall is learning."},
+  {id: "r2-letthem", src: "Mel Robbins", q: "Someone does something you can't control. Two words, then what?", a: "'Let them.' Then name your own next move."},
+  {id: "r2-nerves", src: "Lisa Feldman Barrett", q: "Test nerves: calm down, or call them ___?", a: "Determination. Your body is getting ready to perform. (Her claim; research cited, not named.)"},
+  {id: "r2-robots", src: "Dave Brailsford", q: "Stuck on a decision because of how people will feel?", a: "Ask what you'd do if everyone were robots with no feelings. Then put the feelings back in and handle them."},
+  {id: "r2-onesentence", src: "Tom Bilyeu", q: "Before arguing about a problem, do what?", a: "State the problem in one sentence everyone agrees on."},
+  {id: "r2-replace", src: "Steven Bartlett", q: "Kill a bad habit by banning it, or by ___?", a: "Replacing it with a better one that meets the same need."},
+  {id: "r2-whoelse", src: "Johann Hari", q: "End every 'learn from you' talk with which question?", a: "'Who else should I talk to?' Expect some dead ends."},
+  {id: "r2-eventstory", src: "Mo Gawdat", q: "Something bad happens. Gawdat's questions?", a: "Split the event from your story about it. Is the story true? Can I do something? If not, accept it and commit to what's next."},
+  {id: "r2-deathbed", src: "Chatterjee, Hari", q: "Check your week against what?", a: "Your deathbed list: what you'd actually care about at the end. Junk rewards (likes, money, status) don't satisfy."},
+  {id: "r2-thanks", src: "Dacher Keltner", q: "What makes a thank-you land?", a: "Specific and unforced: name exactly what they did and what it changed."},
+  {id: "r2-feedback", src: "Simon Sinek", q: "Someone gives you feedback. The only allowed reply?", a: "'Thank you.' No arguing, no excuses. You can ignore it later. If it makes you angry, there may be something there."},
+  {id: "r2-hero", src: "Will Storr", q: "Who's the hero in your pitch?", a: "The audience. You're the helper."},
+  {id: "r2-decision", src: "Jamil Qureshi", q: "Grade a decision by the result, or by ___?", a: "How you decided. A good decision can still turn out badly."},
+  {id: "r2-friction-games", src: "Adam Alter, Michael Horvath", q: "Before adding a feature to a game?", a: "Friction audit: remove what blocks players first. If the ones who get in stay but few get in, fix the entrance."},
+  {id: "r2-exercise", src: "Wendy Suzuki", q: "When should you move your body for your brain?", a: "Right before the thing that matters. Mood and focus lift right away."},
+  {id: "r2-toxic", src: "Joe Navarro", q: "Toxic person or deal. Your move?", a: "Set a deadline and get out. Don't try to win."},
+  {id: "r2-confront", src: "Evy Poumpouras", q: "How do you confront someone?", a: "One specific incident, in private, after you've calmed down."},
+  {id: "r2-year", src: "Charlie Houpert", q: "Job interview or asking for a raise: the question that works?", a: "'A year from now, if this was a great decision, what would I have done?' They tell you exactly what to do."},
+  {id: "r2-agree", src: "Tali Sharot", q: "Changing someone's mind: first move?", a: "Agree with something first, argue from their side, and offer a choice so they own it."},
+  {id: "r2-90s", src: "Jill Bolte Taylor", q: "A strong feeling hits. Before you act?", a: "Watch it for about 90 seconds and let it pass. (Her claim, no study cited.)"}
 ];
 function introducedOn(t) { return Object.values(D.deck).filter(e => e.seen === t).length; }
 function nextDeckDate() { return Object.values(D.deck).map(e => e.due).sort()[0]; }
