@@ -44,7 +44,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px
 <script>
 // ---------- data ----------
 const KEY = 'thinkingGym.v1';
-const blank = () => ({preds: [], premortems: [], recalls: [], ideas: [], sprints: [], workouts: [], used: {}});
+const blank = () => ({preds: [], premortems: [], recalls: [], ideas: [], sprints: [], workouts: [], used: {}, deck: {}, deckLog: []});
 let D = load();
 function load() { try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { return blank(); } }
 function save() { localStorage.setItem(KEY, JSON.stringify(D)); }
@@ -69,17 +69,82 @@ function streak(dates, t) { const set = new Set(dates); let n = 0, d = t;
 const GAPS = [3, 7, 30]; // re-recall after 3 days, then a week, then a month
 function dueRecalls(recalls, t) { return recalls.filter(r => { const n = (r.reviews || []).length; if (n >= GAPS.length) return false;
   const last = n ? r.reviews[n - 1].date : r.date; return days(last, t) >= GAPS[n] - (n ? GAPS[n - 1] : 0); }); }
+// Brain deck: Leitner boxes. Right answer moves a card up a box (longer gap), a miss sends it back to box 0 (tomorrow).
+const BOX_GAPS = [1, 3, 7, 14, 30, 60, 120];
+const NEW_PER_DAY = 4, MAX_PER_DAY = 15;
+function deckQueue(state, cards, t, introducedToday) { // due cards first (most overdue first), then up to NEW_PER_DAY unseen ones
+  const due = cards.filter(c => state[c.id] && state[c.id].due <= t).sort((a, b) => state[a.id].due < state[b.id].due ? -1 : 1);
+  const fresh = cards.filter(c => !state[c.id]).slice(0, Math.max(0, NEW_PER_DAY - introducedToday));
+  return due.concat(fresh).slice(0, MAX_PER_DAY); }
+function deckGrade(entry, right, t) { const box = right ? Math.min((entry ? entry.box : -1) + 1, BOX_GAPS.length - 1) : 0;
+  return {box, due: addDays(t, BOX_GAPS[box]), seen: entry ? entry.seen : t}; }
+function deckDueCount(state, cards, t) { return cards.filter(c => state[c.id] && state[c.id].due <= t).length; }
 function countLines(s) { return s.split('\n').map(x => x.trim()).filter(Boolean).length; }
 function allDates() { return [...D.preds, ...D.premortems, ...D.recalls, ...D.ideas, ...D.sprints, ...D.workouts].map(x => x.date)
-  .concat(D.recalls.flatMap(r => (r.reviews || []).map(v => v.date))).concat(D.preds.filter(p => p.scored).map(p => p.scored)); }
+  .concat(D.recalls.flatMap(r => (r.reviews || []).map(v => v.date))).concat(D.preds.filter(p => p.scored).map(p => p.scored)).concat(D.deckLog.map(x => x.date)); }
 
 // ---------- prompts ----------
 const THINGS = ['library','graveyard','volcano','vending machine','bee hive','prison','casino','airport','aquarium','haunted house','skate park','bank vault','farm','pirate ship','hospital','school bus','arcade','space station','zoo','bakery','fire station','ant colony','museum','subway','castle','gym','junkyard','lighthouse','circus','mall','tornado','snowball','magnet','mirror','rocket','sponge','clock','balloon','spider web','ice cream truck'];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 function pair() { let a = pick(THINGS), b = pick(THINGS); while (b === a) b = pick(THINGS); return [a, b]; }
 
+// ---------- brain deck cards (Dec 7, 2026, from the vault: Tina Seelig luck, asking-for-help, people-skills, Diary of a CEO cheat codes) ----------
+const CARDS = [
+  {id: "luck-fortune", src: "Tina Seelig", q: "Fortune vs luck: what's the difference, and where do you track it?", a: "Fortune = what happens to you. Luck = what you do about it. One line a week in the luck resume: Fortune | Luck | Fail | Thanks | Asked."},
+  {id: "luck-followup", src: "Tina Seelig", q: "What did 99% of the people she gave her email to do? What's the move?", a: "Never emailed. Follow up within a day. Following through alone puts you ahead of almost everyone."},
+  {id: "luck-quilt", src: "Tina Seelig", q: "A piece is missing. What does a puzzle builder do vs a quilt maker?", a: "Puzzle builder stops. Quilt maker patches together what they DO have. ($5 challenge: the winners sold their 3 minutes of class time for $650.)"},
+  {id: "luck-failure", src: "Tina Seelig", q: "What goes in a failure resume?", a: "Each screw-up: what happened, what you learned, what you'll do differently, how you'll prepare. It makes the bottom rubber, not lava."},
+  {id: "luck-flare", src: "Tina Seelig", q: "Flare and focus: what does each mean?", a: "Flare = try lots of things. Focus = pour fuel on what works. Keep a little flare going so a new thing doesn't eat your lunch."},
+  {id: "luck-thanks", src: "Tina Seelig", q: "Thank-you note rules?", a: "Within a day, handwritten if you can. No time limit: her note 20 years later was read at her professor's funeral. Small things are rare, so they're big."},
+  {id: "ask-8", src: "Asking for help", q: "Name the 8 checks for an ask.", a: "One clear ask · homework done · small (5-min favor) · easy yes · why them · something back · fit their day · follow through and thank within a day. 6+ = send."},
+  {id: "ask-brain", src: "Asking for help", q: "What's wrong with 'Can I pick your brain?' Fix it.", a: "They can't tell what you want or if they can help. One specific question, 5 minutes, yes/no or two time options."},
+  {id: "ask-intro", src: "Asking for help", q: "You want an intro. How do you make it a one-minute favor?", a: "Write the whole intro yourself so they only hit forward."},
+  {id: "ppl-insult", src: "Jefferson Fisher", q: "Someone insults you in front of people. Your 3 steps?", a: "Silence 5-7 seconds. 'I need you to say that again.' 'Did you mean that to sound rude?' If yes: 'Thanks for letting me know.' Stop."},
+  {id: "ppl-feeling", src: "Hughes, Fisher, Voss", q: "Hard talk: what comes BEFORE your facts or your complaint?", a: "Name their feeling: 'Sounds like this has been annoying for you.' Then slow down and lower your voice."},
+  {id: "ppl-purpose", src: "Secret Service agent", q: "What do you write down before a hard talk?", a: "The purpose in one line, and which matters most: the task, how you look, or the relationship."},
+  {id: "ppl-gaslight", src: "Jefferson Fisher", q: "Gaslighting: the warning sign and your line?", a: "You keep asking 'am I the crazy one?' Line: 'I remember that differently.' Repeat it, slow down."},
+  {id: "ppl-fishing", src: "Chase Hughes", q: "A stranger guesses a private number about your game, and gets it wrong. Correct them?", a: "No. Correcting the wrong guess is how they get the real number."},
+  {id: "ppl-turns", src: "Vanessa Van Edwards", q: "How long should one turn in a conversation be?", a: "15-30 seconds, 45 max. One point, not a speech."},
+  {id: "ppl-followup", src: "Alison Wood Brooks", q: "Before you tell your own story, do what?", a: "Ask one follow-up question about theirs. Bring 2-3 questions to any talk you planned."},
+  {id: "ppl-yesand", src: "Giang, Brooks", q: "Swap for 'but' or 'I disagree'?", a: "'Yes, and...'"},
+  {id: "ppl-end", src: "Van Edwards, Brooks", q: "How do you end a conversation well?", a: "On purpose, with a callback to their plans: 'Good luck with the ___ on Friday.'"},
+  {id: "ppl-try", src: "Chris Voss", q: "What do you never say in a deal when the answer is no?", a: "'I'll try.' And never lie. Honesty beats tactics over time."},
+  {id: "ppl-pressure", src: "Robert Greene", q: "Pressure offer, or an angry reply you want to send. Moves?", a: "Offer: play out what the next month really looks like before yes. Angry reply: leave it in drafts, reread later."},
+  {id: "ppl-help", src: "Jefferson Fisher", q: "Fix: 'Let me know if you need anything.'", a: "Offer or do one specific thing."},
+  {id: "doac-friction", src: "9 DOAC guests", q: "Friction beats ___. Three examples?", a: "Willpower. Phone charging across the room, grayscale and out of sight, tomorrow set up the night before."},
+  {id: "doac-putdown", src: "Williamson, Burkeman +3", q: "'To pick something up...'", a: "'...put something down.' Two big goals max. Finish one before the next."},
+  {id: "doac-confidence", src: "Syed, Smith, Jocko, Greene", q: "Where does confidence actually come from?", a: "Reps and a record of finished things. Not hype or affirmations. Ask 'can I do this, and how?'"},
+  {id: "doac-motivation", src: "Peters, Smith, Jocko, Clear", q: "No motivation today. Your move?", a: "Smallest reversible step, tracked as a yes/no. Bad day: do less, but keep the schedule."},
+  {id: "doac-procrast", src: "Burkeman, Eyal", q: "Procrastination is really ___. Tool?", a: "Dodging discomfort. Write the feeling down, delay the distraction 10 minutes. Expect the discomfort."},
+  {id: "doac-experiment", src: "Grant, Pink, Epstein +3", q: "How do you treat a big decision?", a: "As an experiment: guess first, act small, adjust."},
+  {id: "doac-make", src: "Huberman, Yousef, Lembke", q: "Morning: phone first or ___?", a: "Make before you scroll: notebook or Studio before the phone."},
+  {id: "doac-2min", src: "James Clear", q: "A habit is too hard to start. Fix?", a: "Shrink it to 2 minutes and leave the first step ready."},
+  {id: "doac-advice", src: "Adam Grant", q: "Ask for feedback or for advice?", a: "Advice. People give more specific, useful help."},
+  {id: "doac-alone", src: "Adam Grant", q: "Group brainstorm: what comes first?", a: "Everyone writes and rates ideas alone, then you talk."},
+  {id: "doac-happy", src: "Robert Waldinger", q: "Strongest predictor of a happy life in the 85-year Harvard study?", a: "Relationships. Put friend time on the calendar or work eats it. Casual contacts bring chances too."},
+  {id: "doac-chimp", src: "Steve Peters", q: "Upset. Steve Peters' 3 steps?", a: "Let it out briefly and safely, check if it's fixable, then plan."},
+  {id: "doac-values", src: "Julie Smith", q: "Weekly values check?", a: "For each value: how much it matters, and how much you lived it this week."},
+  {id: "doac-80", src: "Jocko Willink", q: "A helper's plan is 80% as good as yours. What do you do?", a: "Run their plan. Their ownership beats your extra 20%."},
+  {id: "doac-blocks", src: "Nir Eyal", q: "To-do list or ___?", a: "Time blocks. Plan WHEN you do it, not an open list."},
+  {id: "doac-sleep", src: "Walker, Williamson, Hari", q: "Three sleep rules?", a: "Same wake time every day. Phone out of the bedroom. Stimulating apps hurt sleep more than blue light."},
+  {id: "doac-guess", src: "David Epstein", q: "Why guess before you look something up?", a: "Getting it wrong first makes the right answer stick."},
+  {id: "doac-standard", src: "Ryan Holiday", q: "Judge your work by what?", a: "Your own standard. Track player results separately, and let the data overrule your taste."},
+  {id: "doac-blame", src: "Robert Greene", q: "After a miss, how much blame do you take?", a: "A bit more than feels fair, then name the fix."},
+  {id: "doac-observe", src: "Robert Greene", q: "New team or job: impress first or ___?", a: "Observe first."},
+  {id: "doac-cocreate", src: "Daniel Pink", q: "Pitch so the other person ___.", a: "Helps design it. People back what they helped build."}
+];
+function introducedOn(t) { return Object.values(D.deck).filter(e => e.seen === t).length; }
+function nextDeckDate() { return Object.values(D.deck).map(e => e.due).sort()[0]; }
+let DS = null; // deck session: {queue: [ids], i, show, right}
+function deckStart() { const t = today(); DS = {queue: deckQueue(D.deck, CARDS, t, introducedOn(t)).map(c => c.id), i: 0, show: false, right: 0}; render(); }
+function deckShow() { DS.show = true; render(); }
+function deckAnswer(right) { const t = today(), id = DS.queue[DS.i]; D.deck[id] = deckGrade(D.deck[id], right, t); if (right) DS.right++;
+  DS.i++; DS.show = false;
+  if (DS.i >= DS.queue.length) { D.deckLog.push({date: t, n: DS.queue.length, right: DS.right}); toast(`Deck done: ${DS.right}/${DS.queue.length} 🧠`); DS = null; }
+  save(); render(); }
+
 // ---------- views ----------
-const TABS = [['home','Home'],['creative','Creative'],['abstract','Abstract'],['critical','Critical'],['predict','Predict %'],['premortem','Premortem'],['recall','Blank page'],['ideas','Idea bank'],['sprint','60s sprint']];
+const TABS = [['home','Home'],['deck','Brain deck'],['creative','Creative'],['abstract','Abstract'],['critical','Critical'],['predict','Predict %'],['premortem','Premortem'],['recall','Blank page'],['ideas','Idea bank'],['sprint','60s sprint']];
 let tab = (location.hash || '#home').slice(1);
 function nav() { $('nav').innerHTML = TABS.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" onclick="go('${k}')">${l}</button>`).join(''); }
 function go(k) { tab = k; location.hash = k; stopTimer(); render(); }
@@ -95,6 +160,7 @@ home() {
   const best = D.sprints.reduce((m, s) => Math.max(m, s.count), 0);
   return `<div class="card"><h2>Today: ${DAY[new Date().getDay()]}</h2><p>${msg}</p><button class="btn" onclick="go('${k}')">Start</button>
     ${due ? `<button class="btn ghost" onclick="go('recall')">${due} recall${due > 1 ? 's' : ''} due</button>` : ''}
+    ${deckQueue(D.deck, CARDS, t, introducedOn(t)).length ? `<button class="btn ghost" onclick="go('deck')">🧠 Brain deck: ${deckQueue(D.deck, CARDS, t, introducedOn(t)).length} cards (3 min)</button>` : ''}
     ${toScore ? `<button class="btn ghost" onclick="go('predict')">${toScore} call${toScore > 1 ? 's' : ''} to score</button>` : ''}</div>
   <div class="card"><div class="stats">
     <div class="stat"><span class="mut">Streak</span><b>${streak(allDates(), t)} days</b></div>
@@ -320,6 +386,18 @@ function wkFinish(k) { const w = W[k], s = wkState(k);
     if (lines.length) D.ideas.push({id: uid(), date: today(), a: 'creative workout', b: '', sentence: (promptOf(w.steps[2], s.picks[2]) || {}).q || '', flip: '', idea: lines[lines.length - 1], star: false}); }
   save(); localStorage.removeItem(DKEY + k); stopTimer(); toast('Workout saved 💪'); render(); }
 ['creative', 'abstract', 'critical'].forEach(k => V[k] = () => workoutView(k));
+V.deck = () => {
+  const t = today();
+  if (!DS) { const q = deckQueue(D.deck, CARDS, t, introducedOn(t)), started = Object.keys(D.deck).length;
+    return `<div class="card"><h2>🧠 Brain deck</h2><p class="mut">Say the answer out loud BEFORE you flip. A miss comes back tomorrow; a hit waits longer each time (1, 3, 7, 14, 30, 60, 120 days). Pulling it out of your head right before you'd forget is what makes it stick.</p>
+      ${q.length ? `<button class="btn" onclick="deckStart()">Start: ${q.length} card${q.length > 1 ? 's' : ''}</button>` : `<p><b>Done for today.</b> Next cards: ${nextDeckDate() || 'tomorrow'}.</p>`}
+      <p class="mut">${started} of ${CARDS.length} cards started · ${CARDS.filter(c => D.deck[c.id] && D.deck[c.id].box >= 3).length} solid (2+ weeks) · ${new Set(D.deckLog.map(x => x.date)).size} days done</p></div>
+    <div class="card"><h3>Hotbar, not chest</h3><p class="mut">A card is learned once you USE it. Pick one from today and do it before bed.</p></div>`; }
+  const c = CARDS.find(x => x.id === DS.queue[DS.i]);
+  return `<div class="card"><p class="mut">Card ${DS.i + 1} of ${DS.queue.length} · ${esc(c.src)}</p><div class="big">${esc(c.q)}</div>
+    ${DS.show ? `<div class="item">${esc(c.a)}</div><div class="row"><button class="btn" onclick="deckAnswer(true)">Got it</button><button class="btn ghost" onclick="deckAnswer(false)">Missed</button></div>`
+      : `<button class="btn" onclick="deckShow()">Show answer</button>`}</div>`;
+};
 
 // ---------- self-test: open with ?selftest ----------
 if (location.search.includes('selftest')) {
@@ -346,6 +424,16 @@ if (location.search.includes('selftest')) {
   ok(esc('<b>') === '&lt;b&gt;', 'esc');
   ok(addDays('2026-03-01', -1) === '2026-02-28' && addDays('2026-12-31', 1) === '2027-01-01', 'addDays');
   ok(/^\d{4}-\d{2}-\d{2}$/.test(today()), 'today format');
+  const C6 = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => ({id}));
+  ok(deckQueue({}, C6, '2026-12-07', 0).length === NEW_PER_DAY, 'deck: 4 new a day');
+  ok(deckQueue({}, C6, '2026-12-07', 4).length === 0, 'deck: no new once 4 were started today');
+  const g1 = deckGrade(undefined, true, '2026-12-07'); ok(g1.box === 0 && g1.due === '2026-12-08' && g1.seen === '2026-12-07', 'deck: first hit -> tomorrow');
+  const g2 = deckGrade({box: 2, due: '2026-12-07', seen: '2026-12-01'}, true, '2026-12-07'); ok(g2.box === 3 && g2.due === '2026-12-21' && g2.seen === '2026-12-01', 'deck: hit moves up a box (14 days)');
+  const g3 = deckGrade({box: 4, due: '2026-12-07', seen: '2026-11-01'}, false, '2026-12-07'); ok(g3.box === 0 && g3.due === '2026-12-08', 'deck: miss -> tomorrow');
+  ok(deckGrade({box: 6, seen: 'x'}, true, '2026-12-07').box === 6, 'deck: top box caps');
+  ok(deckQueue({a: {box: 1, due: '2026-12-05'}, b: {box: 0, due: '2026-12-08'}}, C6, '2026-12-07', 4).map(c => c.id).join() === 'a', 'deck: only what is due when new cap used');
+  ok(deckQueue({b: {box: 1, due: '2026-12-06'}, a: {box: 1, due: '2026-12-01'}}, C6, '2026-12-07', 4).map(c => c.id).join() === 'a,b', 'deck: most overdue first');
+  ok(CARDS.length >= 40 && CARDS.every(c => c.id && c.q && c.a && c.src) && new Set(CARDS.map(c => c.id)).size === CARDS.length, 'deck: cards complete, ids unique');
   document.title = fails.length ? 'SELFTEST FAIL: ' + fails.join(' | ') : 'SELFTEST PASS';
   document.body.setAttribute('data-selftest', document.title);
 } else render();
