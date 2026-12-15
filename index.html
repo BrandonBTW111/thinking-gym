@@ -183,7 +183,7 @@ const CARDS = [
   {id: "cw-chief", src: "Sabri Suby", q: "AI writes the copy now. What is the human 'copy chief' job?", a: "Pick the angle, give AI the winning line, judge what comes back. Everyone using the same prompt gets the same copy."},
   {id: "biz-seven", src: "Business skills study", q: "AI does the code, art and copy. Name 4 of the 7 jobs that stay yours.", a: "Decide and kill. Know the player. Sell and negotiate. Own your distribution. Test like a scientist. Brief and check the work. Money and ownership calls."},
   {id: "biz-initiative", src: "Campos et al. 2017", q: "Togo, 1,500 small firms: a business-knowledge course vs personal-initiative training. Which paid?", a: "Initiative: profits up about 30% in 2 years. The knowledge course: 11%, not significant. Acting first beat knowing more."},
-  {id: "biz-scientist", src: "Camuffo et al. 2019", q: "116 startups: half were taught to predict and test like scientists. What changed?", a: "They did better and pivoted more (19 firms vs 11). The gain came from dropping bad ideas sooner."},
+  {id: "biz-scientist", src: "Camuffo et al. 2019", q: "116 startups: half were taught to predict and test like scientists. What changed?", a: "They did better and switched ideas more (19 firms vs 11) without quitting more. Testing made them better at telling a good idea from a bad one."},
 ];
 function introducedOn(t) { return Object.values(D.deck).filter(e => e.seen === t).length; }
 function nextDeckDate() { return Object.values(D.deck).map(e => e.due).sort()[0]; }
