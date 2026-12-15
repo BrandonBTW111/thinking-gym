@@ -153,7 +153,23 @@ const CARDS = [
   {id: "r2-confront", src: "Evy Poumpouras", q: "How do you confront someone?", a: "One specific incident, in private, after you've calmed down."},
   {id: "r2-year", src: "Charlie Houpert", q: "Job interview or asking for a raise: the question that works?", a: "'A year from now, if this was a great decision, what would I have done?' They tell you exactly what to do."},
   {id: "r2-agree", src: "Tali Sharot", q: "Changing someone's mind: first move?", a: "Agree with something first, argue from their side, and offer a choice so they own it."},
-  {id: "r2-90s", src: "Jill Bolte Taylor", q: "A strong feeling hits. Before you act?", a: "Watch it for about 90 seconds and let it pass. (Her claim, no study cited.)"}
+  {id: "r2-90s", src: "Jill Bolte Taylor", q: "A strong feeling hits. Before you act?", a: "Watch it for about 90 seconds and let it pass. (Her claim, no study cited.)"},
+  {id: "wm-story-5", src: "Philipp Humm", q: "5 moves that turn a summary into a story?", a: "One moment, not a recap: where you are, what you're doing, the raw thought, what your body did, the exact line someone said."},
+  {id: "wm-story-emotion", src: "Philipp Humm", q: "'I was nervous.' How do you say it better?", a: "Show the body: 'I kept tapping my pen and checking the clock.' Show the feeling, don't name it."},
+  {id: "wm-hook-3", src: "Tuan Le", q: "A hook should do 2 of which 3 things? And never mention what?", a: "A question they can't leave, a visual surprise, a credential. Never your product or game name: the brain files it as an ad."},
+  {id: "wm-format-first", src: "Tuan Le", q: "Format, hook, topic: which comes first, and where do you find it?", a: "Format first. 3-5 videos over 1M views from SMALL accounts (the format did the work, not the fanbase). Topic last."},
+  {id: "wm-flop", src: "Tuan Le", q: "Your video got 2,000 views. What's the move?", a: "Don't change everything. Write one reason it missed. A few videos bring most of the results; the rest is data."},
+  {id: "wm-shapes", src: "Arteri", q: "Curves vs sharp angles: what does each make people feel?", a: "Curves: friendly, natural, cosy. Angles: fast, precise, aggressive. Pick on purpose for the mood."},
+  {id: "wm-refresh", src: "Arteri", q: "You're redesigning an icon people already know. What do you keep?", a: "The cues they recognise (character, colour, pose). Change one thing. Familiar feels safe. His opinion: test it."},
+  {id: "wm-first20", src: "Charisma on Command", q: "First 10-20 seconds walking into a room: what matters most?", a: "The tone, not the words. Slower walk, look around, smile, greet. Then get comfortable."},
+  {id: "wm-tease", src: "Charisma on Command", q: "Who can you tease, and who gets compliments instead?", a: "Tease your level or above. Compliment anyone below you (younger kids, staff, your own players): teasing down reads as bullying."},
+  {id: "wm-cialdini-six", src: "Robert Cialdini", q: "Cialdini's 6 shortcuts to yes? And the catch?", a: "Reciprocity, scarcity, authority, consistency, liking, consensus. Honest use only. They're also how YOU get pushed: name the lever, then decide."},
+  {id: "wm-mint", src: "Robert Cialdini", q: "The waiter and the mints: what made tips jump most?", a: "Not more mints: HOW it was given. Turning back with an extra one 'for you' beat two mints (his numbers: 23% vs 14%). Give first, personal, unexpected."},
+  {id: "wm-liking", src: "Robert Cialdini", q: "Before talking business, what two things raise the odds of a deal?", a: "One real thing in common and one real compliment. (His study: 55% reached a deal without it, 90% with.)"},
+  {id: "wm-yes", src: "Chris Voss", q: "Why not push for 'yes'? What do you ask instead?", a: "A yes can be fake and makes people guarded. Ask 'what' and 'how' questions, then listen."},
+  {id: "wm-1to10", src: "Chris Voss", q: "How do you find out if you're their pick or the backup quote?", a: "'On a scale of 1 to 10, what's the chance we do this?' A fast 8 or 9 is real. A pause means you're the spare."},
+  {id: "wm-audit", src: "Chris Voss", q: "Accusation audit: what is it, and what's the wording?", a: "Before a hard ask, say the worst they might think first: 'You're probably going to think I'm asking a lot.' Then go quiet. Never 'I don't want this to sound...'"},
+  {id: "wm-timebox", src: "Thomas Frank", q: "Why are your time guesses too short, and what fixes it?", a: "You picture the best case even for a normal day. Write the guess, time the real thing, compare. Split big tasks small."},
 ];
 function introducedOn(t) { return Object.values(D.deck).filter(e => e.seen === t).length; }
 function nextDeckDate() { return Object.values(D.deck).map(e => e.due).sort()[0]; }
